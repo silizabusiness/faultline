@@ -3,10 +3,10 @@
 - **Project:** FAULTLINE
 - **Event:** Build Break Week 3 + Grand Prize
 - **What it does:** Interactive 3D cascading-failure and SLA resilience simulator that turns live architecture docs or production blueprints into playable 3D service topologies with realtime multiplayer GameDay rooms, retry-storm physics, circuit-breaker proofs, Sentry trace correlation, and voice incident commands.
-- **Live app:** not deployed
-- **Repo:** none
+- **Live app:** https://curious-ptarmigan-278.convex.site
+- **Repo:** https://github.com/silizabusiness/faultline
 - **Frontend:** Convex static hosting
-- **Convex deployment:** not deployed
+- **Convex deployment:** https://curious-ptarmigan-278.convex.cloud (production, static hosting on https://curious-ptarmigan-278.convex.site)
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter, @convex-dev/aggregate, @convex-dev/workpool
 - **Convex features:** schema, indexes, full-text search, queries, mutations, internal mutations, Node actions, scheduler, HTTP actions, crons
 - **Auth:** WorkOS
@@ -32,3 +32,10 @@
   - `npm test` (Vitest + `convex-test`): 4/4 test files passed, 13/13 tests passed.
   - `npm run build` (`tsc -b && vite build`): succeeded with 0 TypeScript or bundle errors.
   - Headless Chrome verification against `vite preview`: HTTP 200, 0 JS console errors, 3D WebGL canvas and HUD verified visually.
+
+### 2026-12-28T22:04:00Z — Production Convex deploy, public repo, and demo video
+
+- Deployed the Convex backend, schema, HTTP actions, and all 4 components (`static-hosting`, `rate-limiter`, `aggregate`, `workpool`) to production `curious-ptarmigan-278`.
+- Built the frontend with `VITE_CONVEX_URL=https://curious-ptarmigan-278.convex.cloud` and uploaded `dist/` to Convex Static Hosting.
+- Verified live: `https://curious-ptarmigan-278.convex.site/` HTTP 200, `/api/health` JSON `status: ok`, headless Chrome render with 0 console errors and the GameDay room indicator connected (emerald).
+- Public repository: https://github.com/silizabusiness/faultline

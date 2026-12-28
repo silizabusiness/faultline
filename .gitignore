@@ -1,7 +1,15 @@
-node_modules
-dist
+node_modules/
+dist/
 .env
 .env.local
-.convex
+.env.deploy
+.env.*.local
+.convex/
 *.log
 .DS_Store
+
+# Temporary video production artifacts
+demo/frames/
+demo/work/
+demo/**/*.wav
+demo/**/*.png.tmp

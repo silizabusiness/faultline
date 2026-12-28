@@ -1,5 +1,8 @@
 # FAULTLINE
 
+**Live app:** https://curious-ptarmigan-278.convex.site  
+**Source:** https://github.com/silizabusiness/faultline
+
 **Your docs say 99.99% uptime. One slow dependency kills checkout in 14 seconds.**
 
 FAULTLINE is an interactive **3D cascading-failure & SLA resilience simulator** built for **Build Break Week 3 + Grand Prize**. Launch one of 4 deeply modeled production meshes in 1 click—or paste any public architecture doc, OpenAPI spec, or GitHub README via **Firecrawl**—to sever services, inject latency spikes, watch retry storms propagate across 3D conduits, arm circuit breakers live, and mint a verifiable **Unguarded vs. Hardened SLA Resilience Proof Certificate**.
