@@ -1,0 +1,45 @@
+{
+  "name": "faultline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FAULTLINE — Interactive 3D cascading-failure & SLA resilience simulator built on Convex, Firecrawl, Sentry, AssemblyAI, and WorkOS.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "convex:dev": "convex dev",
+    "convex:deploy": "convex deploy"
+  },
+  "dependencies": {
+    "@convex-dev/aggregate": "^0.4.2",
+    "@convex-dev/rate-limiter": "^0.5.0",
+    "@convex-dev/static-hosting": "^0.2.2",
+    "@convex-dev/workpool": "^0.5.1",
+    "@mendable/firecrawl-js": "^4.61.0",
+    "@sentry/react": "^11.29.0",
+    "@workos-inc/authkit-react": "^0.16.3",
+    "assemblyai": "^4.45.0",
+    "convex": "^1.52.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "^0.176.0"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
+    "@tailwindcss/vite": "^4.1.5",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@types/three": "^0.176.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "convex-test": "^0.0.76",
+    "tailwindcss": "^4.1.5",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.3"
+  }
+}
