@@ -39,3 +39,4 @@
 - Built the frontend with `VITE_CONVEX_URL=https://curious-ptarmigan-278.convex.cloud` and uploaded `dist/` to Convex Static Hosting.
 - Verified live: `https://curious-ptarmigan-278.convex.site/` HTTP 200, `/api/health` JSON `status: ok`, headless Chrome render with 0 console errors and the GameDay room indicator connected (emerald).
 - Public repository: https://github.com/silizabusiness/faultline
+- Demo video recorded against the live site https://curious-ptarmigan-278.convex.site: `demo/faultline-demo.mp4` (1920x1080, 30 fps, 2:33.6, English voiceover at about -14 LUFS, ambient bed at about -28 LUFS). Closing card shows the live URL and https://github.com/silizabusiness/faultline.
