@@ -47,8 +47,8 @@ export const ResilienceCertificateModal: React.FC<ResilienceCertificateModalProp
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="studio-glass-strong rounded-2xl w-full max-w-2xl overflow-hidden border border-cyan-400/25">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="studio-glass-strong rounded-2xl w-full max-w-2xl overflow-hidden border border-[#2B3140]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-gradient-to-r from-cyan-500/10 via-transparent to-emerald-500/10">
           <div className="flex items-center gap-2.5">
             <Award className="w-5 h-5 text-cyan-400" />

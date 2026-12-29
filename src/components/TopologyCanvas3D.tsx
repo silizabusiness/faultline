@@ -79,14 +79,14 @@ export const TopologyCanvas3D: React.FC<TopologyCanvas3DProps> = ({
     setWebglError(null);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth || 1000, container.clientHeight || 650);
-    renderer.setClearColor(0x06080d, 1);
+    renderer.setClearColor(0x090b0e, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x06080d, 0.032);
+    scene.fog = new THREE.FogExp2(0x090b0e, 0.032);
 
     const camera = new THREE.PerspectiveCamera(
       42,
@@ -517,7 +517,7 @@ export const TopologyCanvas3D: React.FC<TopologyCanvas3DProps> = ({
 
   if (webglError) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#06080D] p-8">
+      <div className="w-full h-full flex items-center justify-center bg-[#090B0E] p-8">
         <div className="studio-glass rounded-2xl p-6 max-w-md text-center">
           <p className="text-cyan-400 font-mono-tech text-xs uppercase tracking-widest mb-2">
             3D Viewport Notice

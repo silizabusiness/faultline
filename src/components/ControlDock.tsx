@@ -49,7 +49,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
       ? "text-rose-400"
       : snapshot.systemAvailabilityPct < 99
         ? "text-amber-300"
-        : "text-cyan-300";
+        : "text-blue-400";
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,7 +129,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
     blueprint.nodes.find((n) => n.id === blueprint.recommendedFaultNodeId)?.shortCode ?? "REDIS";
 
   return (
-    <div className="relative z-20 px-4 py-3 border-t border-white/[0.08] studio-glass-strong">
+    <div className="relative z-20 px-4 py-3 border-t border-[#232833] studio-glass-strong">
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Live Telemetry Readout */}
         <div className="flex flex-wrap items-center gap-4">
@@ -188,10 +188,10 @@ export const ControlDock: React.FC<ControlDockProps> = ({
           <button
             type="button"
             onClick={() => onRunDrill()}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-500 hover:bg-rose-400 text-white shadow-lg shadow-rose-500/25 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-500 text-white  transition cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            <span>{isRunning ? `Simulating T+${currentTick}s...` : "Run 14s Cascade Drill"}</span>
+            <span>{isRunning ? `Simulating T+${currentTick}s...` : "Simulate 14s Outage"}</span>
           </button>
 
           <button
@@ -204,7 +204,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>{allHardened ? "Breakers Armed" : "Arm Circuit Breakers"}</span>
+            <span>{allHardened ? "Breakers Armed" : "Turn On Protections"}</span>
           </button>
 
           <button
@@ -213,7 +213,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 transition cursor-pointer"
           >
             <Award className="w-3.5 h-3.5" />
-            <span>Prove SLA (Before / After)</span>
+            <span>Compare Before / After</span>
           </button>
 
           <button
@@ -278,7 +278,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             </button>
           ))}
           {voiceLog[0] && (
-            <span className="hidden 2xl:inline-block text-[11px] text-cyan-300/90 font-mono-tech truncate max-w-[260px]">
+            <span className="hidden 2xl:inline-block text-[11px] text-blue-400/90 font-mono-tech truncate max-w-[260px]">
               ✓ {voiceLog[0].summary}
             </span>
           )}

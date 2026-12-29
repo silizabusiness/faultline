@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { ArrowRight, BarChart3, Play } from "lucide-react";
 import { TopologyCanvas3D } from "./components/TopologyCanvas3D";
 import { HeaderBar } from "./components/HeaderBar";
 import { NodeInspector } from "./components/NodeInspector";
@@ -11,14 +12,13 @@ import { DEFAULT_DEFENSE, DEFAULT_FAULT } from "./shared/physics";
 export function App() {
   const engine = useFaultlineEngine();
   const [importOpen, setImportOpen] = useState(false);
-  const [showHook, setShowHook] = useState(true);
 
   const selectedNode =
     engine.blueprint.nodes.find((n) => n.id === engine.selectedNodeId) ??
     engine.blueprint.nodes[0];
 
   return (
-    <div className="min-h-screen lg:h-screen w-screen flex flex-col bg-[#06080D] text-slate-100 overflow-x-hidden lg:overflow-hidden">
+    <div className="min-h-screen lg:h-screen w-screen flex flex-col bg-[#090B0E] text-[#E6E8EC] overflow-x-hidden lg:overflow-hidden">
       <HeaderBar
         blueprints={engine.blueprints}
         activeBlueprint={engine.blueprint}
@@ -29,55 +29,41 @@ export function App() {
         onOpenImportModal={() => setImportOpen(true)}
       />
 
+      {/* Plain-English 5-Second Story Strip */}
+      <div className="border-b border-[#232833] bg-[#0E1117] px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs fl-enter">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[#9CA3AF]">
+          <span className="font-medium text-white">
+            1. Docs claim {engine.blueprint.claimedSla}% uptime
+          </span>
+          <ArrowRight className="w-3.5 h-3.5 text-[#4B5563] hidden sm:inline" />
+          <span>2. Break one dependency</span>
+          <ArrowRight className="w-3.5 h-3.5 text-[#4B5563] hidden sm:inline" />
+          <span className="text-red-400">3. Outage spreads in 14s</span>
+          <ArrowRight className="w-3.5 h-3.5 text-[#4B5563] hidden sm:inline" />
+          <span className="text-emerald-400">4. Turn on protections to hold uptime</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => engine.runCascadeDrill()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[#1B55F5] hover:bg-blue-500 text-white transition-colors cursor-pointer"
+          >
+            <Play className="w-3 h-3" />
+            Simulate 14s Outage
+          </button>
+          <button
+            type="button"
+            onClick={() => engine.proveResilienceComparison()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[#171B23] hover:bg-[#1F2530] text-[#E6E8EC] border border-[#2B3140] transition-colors cursor-pointer"
+          >
+            <BarChart3 className="w-3 h-3 text-[#9CA3AF]" />
+            Compare Before / After
+          </button>
+        </div>
+      </div>
+
       <main className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden relative">
-        <div className="h-[360px] sm:h-[430px] lg:h-auto lg:flex-1 relative shrink-0 lg:shrink">
-          {showHook && (
-            <div className="hidden sm:flex absolute top-4 left-4 z-10 max-w-md studio-glass rounded-xl px-4 py-3 flex-col gap-2 border border-cyan-400/25 fl-enter">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono-tech uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                      99.99% Claimed → Outage in 14s
-                    </span>
-                    <span className="text-[10px] font-mono-tech text-cyan-300">5-Partner Live Stack</span>
-                  </div>
-                  <p className="text-xs font-semibold text-white leading-snug">
-                    Watch one slow Redis cache trigger a retry storm — then arm circuit breakers &amp; prove SLA recovery.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Dismiss quick start"
-                  onClick={() => setShowHook(false)}
-                  className="text-slate-400 hover:text-white text-xs px-1 cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowHook(false);
-                    engine.runCascadeDrill();
-                  }}
-                  className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-500 hover:bg-rose-400 text-white shadow shadow-rose-500/30 transition cursor-pointer"
-                >
-                  ▶ Run 14s Cascade Drill
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowHook(false);
-                    engine.proveResilienceComparison();
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/30 transition cursor-pointer"
-                >
-                  Prove Before / After
-                </button>
-              </div>
-            </div>
-          )}
+        <div className="h-[340px] sm:h-[420px] lg:h-auto lg:flex-1 relative shrink-0 lg:shrink bg-[#090B0E]">
           <TopologyCanvas3D
             blueprint={engine.blueprint}
             snapshot={engine.currentSnapshot}

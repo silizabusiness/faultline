@@ -12,7 +12,7 @@
 - **Auth:** WorkOS
 - **AI models:** AssemblyAI speech-to-text (default transcription model)
 - **Started:** 2026-12-28T21:58:20Z
-- **Last updated:** 2026-12-29T08:40:00Z
+- **Last updated:** 2026-12-29T09:20:00Z
 
 ## Log
 
@@ -48,3 +48,9 @@
 - Added `Escape` key and backdrop click dismissal to both `FirecrawlImportModal.tsx` and `ResilienceCertificateModal.tsx`.
 - Generated 1280×720 social card (`public/og-image.png`) wired as `og:image` / `twitter:image` in `index.html` and featured at the top of `README.md`, plus a dedicated YouTube thumbnail (`youtube-thumbnail.png`).
 - Re-verified `npm test` (4/4 files, 13/13 tests passing), `npm run build`, Convex static hosting redeploy, and live headless Chrome verification (HTTP 200, 0 console errors on desktop and mobile).
+
+### 2026-12-29T09:20:00Z — De-AI product redesign & 5-second clarity pass
+
+- Replaced translucent glass/neon styling (`backdrop-blur`, glowing shadows, cyan-on-dark studio chrome) with flat Datadog/Grafana-style observability surfaces (`#090B0E` canvas, `#11141A` panels, `1px solid #232833` borders, single `#1B55F5` blue accent, semantic red/green status only).
+- Added a dedicated plain-English 4-step story bar under the header (*1. Docs claim 99.99% uptime → 2. Break one dependency → 3. Outage spreads in 14s → 4. Turn on protections to hold uptime*) and renamed technical/sci-fi labels (`Monolith Control` → `Service Controls`, `Sever (100%)` → `Take Offline`, `Arm Circuit Breakers` → `Turn On Protections`).
+- Re-rendered `public/og-image.png` and `youtube-thumbnail.png` to match the clean product aesthetic, updated `README.md`, redeployed Convex production + static hosting, and verified at `1440×900`, `390×844`, and `360×800` with 0 console errors.

@@ -54,30 +54,30 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
         ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
         : tel?.status === "isolated"
           ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-          : "bg-cyan-500/15 text-cyan-300 border-cyan-500/35";
+          : "bg-blue-500/10 text-blue-400 border-cyan-500/35";
 
   return (
-    <aside className="relative z-10 w-full lg:w-[340px] shrink-0 h-full studio-glass border-l border-white/[0.08] flex flex-col overflow-hidden">
+    <aside className="relative z-10 w-full lg:w-[340px] shrink-0 h-full studio-glass border-l border-[#232833] flex flex-col overflow-hidden">
       {/* Tabs */}
-      <div className="flex border-b border-white/[0.08]">
+      <div className="flex border-b border-[#232833]">
         <button
           type="button"
           onClick={() => setTab("controls")}
           className={`flex-1 py-2.5 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer ${
             tab === "controls"
-              ? "text-cyan-300 border-b-2 border-cyan-400 bg-cyan-500/[0.06]"
+              ? "text-blue-400 border-b-2 border-blue-500 bg-cyan-500/[0.06]"
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
           <Zap className="w-3.5 h-3.5" />
-          <span>Monolith Control</span>
+          <span>Service Controls</span>
         </button>
         <button
           type="button"
           onClick={() => setTab("sentry")}
           className={`flex-1 py-2.5 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer ${
             tab === "sentry"
-              ? "text-cyan-300 border-b-2 border-cyan-400 bg-cyan-500/[0.06]"
+              ? "text-blue-400 border-b-2 border-blue-500 bg-cyan-500/[0.06]"
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
@@ -117,7 +117,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
               <div className="text-[10px] font-mono-tech uppercase text-slate-400">Availability</div>
               <div
                 className={`font-mono-tech text-lg font-bold mt-0.5 ${
-                  (tel?.availabilityPct ?? 99.99) < 95 ? "text-rose-400" : "text-cyan-300"
+                  (tel?.availabilityPct ?? 99.99) < 95 ? "text-rose-400" : "text-blue-400"
                 }`}
               >
                 {(tel?.availabilityPct ?? node.claimedSla).toFixed(2)}%
@@ -179,7 +179,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   onClick={() =>
                     onSetFault(node.id, { kind: "none", addedLatencyMs: 0, errorRate: 0 })
                   }
-                  className="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] text-blue-400 hover:text-blue-400 flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   Heal
@@ -200,7 +200,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 }`}
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-                Sever (100%)
+                Take Offline
               </button>
 
               <button
@@ -215,7 +215,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 }`}
               >
                 <Activity className="w-3.5 h-3.5 text-amber-400" />
-                +1450ms Spike
+                Add 1.4s Delay
               </button>
 
               <button
@@ -230,7 +230,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 }`}
               >
                 <Gauge className="w-3.5 h-3.5 text-orange-400" />
-                Saturate CPU
+                Overload CPU
               </button>
 
               <button
@@ -240,18 +240,18 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                 }
                 className={`px-2.5 py-2 rounded-lg text-xs font-medium border flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   fault.kind === "none"
-                    ? "bg-cyan-500/15 border-cyan-400/40 text-cyan-200"
+                    ? "bg-blue-500/10 border-blue-500/40 text-cyan-200"
                     : "bg-white/[0.03] hover:bg-white/[0.08] border-white/10 text-slate-300"
                 }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-blue-400" />
                 Healthy
               </button>
             </div>
           </div>
 
           {/* Resilience Defenses */}
-          <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+          <div className="space-y-2 pt-2 border-t border-[#232833]">
             <div className="text-[11px] font-mono-tech uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <Shield className="w-3.5 h-3.5 text-emerald-400" />
               Resilience Guardrails
@@ -321,7 +321,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
             <button
               type="button"
               onClick={onDispatchSentry}
-              className="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-cyan-200 text-[11px] font-medium transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-blue-500/10 hover:bg-cyan-500/25 border border-blue-500/30 text-cyan-200 text-[11px] font-medium transition cursor-pointer"
             >
               Emit Trace Now
             </button>
@@ -343,7 +343,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
                   </div>
                   <div className="text-[11px] text-slate-200 leading-snug">{tr.message}</div>
                   <div className="flex flex-wrap gap-1 pt-1">
-                    <span className="px-1.5 py-0.5 rounded bg-white/5 text-[9px] font-mono-tech text-cyan-300">
+                    <span className="px-1.5 py-0.5 rounded bg-white/5 text-[9px] font-mono-tech text-blue-400">
                       origin:{tr.tags.origin_node}
                     </span>
                     <span className="px-1.5 py-0.5 rounded bg-white/5 text-[9px] font-mono-tech text-amber-300">

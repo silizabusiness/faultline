@@ -1,21 +1,17 @@
-<p align="center">
-  <a href="https://curious-ptarmigan-278.convex.site">
-    <img src="public/og-image.png" alt="FAULTLINE — 3D Cascading Failure & SLA Resilience Studio" width="100%" />
-  </a>
-</p>
+# FAULTLINE
 
-<h1 align="center">FAULTLINE</h1>
-<p align="center">
-  <strong>Your docs say 99.99% uptime. One slow dependency kills checkout in 14 seconds.</strong>
-</p>
-<p align="center">
-  <a href="https://curious-ptarmigan-278.convex.site"><strong>▶ Launch Live 3D Studio</strong></a> ·
-  <a href="https://youtu.be/7ZhF3mh1S9c"><strong>▶ Watch Demo Video (2:33)</strong></a> ·
-  <a href="https://github.com/silizabusiness/faultline"><strong>Source</strong></a> ·
-  Apache-2.0 · Build Break Week 3 + Grand Prize
-</p>
+**Your architecture docs promise 99.99% uptime. Break one slow dependency and watch Checkout crash in 14 seconds.**
 
-FAULTLINE is an interactive **3D cascading-failure & SLA resilience simulator** built for **Build Break Week 3 + Grand Prize**. Launch one of 4 deeply modeled production meshes in 1 click—or paste any public architecture doc, OpenAPI spec, or GitHub README via **Firecrawl**—to sever services, inject latency spikes, watch retry storms propagate across 3D conduits, arm circuit breakers live, and mint a verifiable **Unguarded vs. Hardened SLA Resilience Proof Certificate**.
+Pick one of 4 production service maps, or paste any public architecture doc, OpenAPI spec, or GitHub README via Firecrawl. Take a dependency offline or add latency, watch retries snowball across the service graph, then turn on circuit breakers and compare before vs. after uptime.
+
+**[Live App](https://curious-ptarmigan-278.convex.site)** · **[Watch Demo (2:33)](https://youtu.be/7ZhF3mh1S9c)** · Apache-2.0 · Build Break Week 3 + Grand Prize
+
+![FAULTLINE live outage simulator](public/og-image.png)
+
+| Scenario (Global Checkout Mesh, claimed 99.99% SLA) | Without protections | With circuit breakers + retry cap |
+|---|---|---|
+| Redis cache slows down or goes offline | Retry storm cascades to Checkout & Gateway in 14 s | Circuit breaker trips; Checkout holds uptime |
+| Live multiplayer GameDay rooms | Synced via Convex realtime queries (`?room=XXXX`) | Shared before/after SLA proof certificate |
 
 ## 5-Partner Authentic Stack (€0 Cost)
 

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Activity,
   Check,
   Copy,
   Globe,
@@ -42,21 +43,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   };
 
   return (
-    <header className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-white/[0.08] bg-[#06080D]/90 backdrop-blur-xl">
+    <header className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-[#232833] bg-[#0D1015]">
       {/* Brand Mark */}
       <div className="flex items-center gap-3">
-        <img
-          src="/faultline-logo.png"
-          alt="FAULTLINE 3D Emblem"
-          className="w-9 h-9 rounded-lg object-cover border border-white/10 shadow-md shadow-cyan-500/10"
-        />
+        <div className="w-8 h-8 rounded-md bg-[#171B23] border border-[#2B3140] flex items-center justify-center shrink-0">
+          <Activity className="w-4 h-4 text-blue-400" />
+        </div>
         <div>
           <div className="flex items-center gap-2">
             <h1 className="font-display font-bold tracking-[0.14em] text-sm text-white">
               FAULTLINE
             </h1>
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono-tech uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">
-              3D SLA Studio
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono-tech uppercase tracking-wider bg-[#171B23] text-[#9CA3AF] border border-[#2B3140]">
+              Outage Simulator
             </span>
           </div>
           <p className="text-[11px] text-slate-400 hidden sm:block max-w-md truncate">
@@ -68,7 +67,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       {/* Blueprint Switcher + Firecrawl URL Import */}
       <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
         <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 min-w-0 flex-1 sm:flex-initial">
-          <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <Layers className="w-3.5 h-3.5 text-blue-400 shrink-0" />
           <select
             aria-label="Select production topology blueprint"
             value={activeBlueprint.id}
@@ -91,7 +90,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <button
           type="button"
           onClick={onOpenImportModal}
-          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/30 transition cursor-pointer whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-[#171B23] hover:bg-[#1F2530] text-[#E6E8EC] border border-[#2B3140] transition cursor-pointer whitespace-nowrap shrink-0"
         >
           <Globe className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden xs:inline sm:inline">Import Live URL</span>
@@ -138,7 +137,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               onClick={workos.signIn}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-slate-200 transition cursor-pointer"
             >
-              <LogIn className="w-3.5 h-3.5 text-cyan-400" />
+              <LogIn className="w-3.5 h-3.5 text-blue-400" />
               <span>WorkOS Sign In</span>
             </button>
           )

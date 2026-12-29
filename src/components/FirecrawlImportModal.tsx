@@ -66,7 +66,7 @@ export const FirecrawlImportModal: React.FC<FirecrawlImportModalProps> = ({
       <div className="studio-glass-strong rounded-2xl w-full max-w-lg overflow-hidden border border-white/15">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-cyan-400" />
+            <Globe className="w-4 h-4 text-blue-400" />
             <h2 className="font-display text-sm font-semibold text-white">
               Import Live Architecture via Firecrawl
             </h2>
@@ -84,7 +84,7 @@ export const FirecrawlImportModal: React.FC<FirecrawlImportModalProps> = ({
           <p className="text-xs text-slate-400 leading-relaxed">
             Paste any public architecture doc, OpenAPI spec, status page, or GitHub README.
             FAULTLINE validates against SSRF, extracts services &amp; dependencies via{" "}
-            <span className="text-cyan-300 font-medium">Firecrawl</span> (24h cached in Convex), and
+            <span className="text-blue-400 font-medium">Firecrawl</span> (24h cached in Convex), and
             spawns a playable 3D failure mesh.
           </p>
 
@@ -145,7 +145,7 @@ export const FirecrawlImportModal: React.FC<FirecrawlImportModalProps> = ({
                     <div className="text-xs font-medium text-slate-200">{s.label}</div>
                     <div className="text-[10px] font-mono-tech text-slate-500">{s.url}</div>
                   </div>
-                  <span className="text-[10px] font-mono-tech text-cyan-300">LOAD →</span>
+                  <span className="text-[10px] font-mono-tech text-blue-400">LOAD →</span>
                 </button>
               ))}
             </div>
