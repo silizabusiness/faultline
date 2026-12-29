@@ -12,7 +12,7 @@
 - **Auth:** WorkOS
 - **AI models:** AssemblyAI speech-to-text (default transcription model)
 - **Started:** 2026-12-28T21:58:20Z
-- **Last updated:** 2026-12-29T09:20:00Z
+- **Last updated:** 2026-12-29T09:28:00Z
 
 ## Log
 
@@ -54,3 +54,9 @@
 - Replaced translucent glass/neon styling (`backdrop-blur`, glowing shadows, cyan-on-dark studio chrome) with flat Datadog/Grafana-style observability surfaces (`#090B0E` canvas, `#11141A` panels, `1px solid #232833` borders, single `#1B55F5` blue accent, semantic red/green status only).
 - Added a dedicated plain-English 4-step story bar under the header (*1. Docs claim 99.99% uptime → 2. Break one dependency → 3. Outage spreads in 14s → 4. Turn on protections to hold uptime*) and renamed technical/sci-fi labels (`Monolith Control` → `Service Controls`, `Sever (100%)` → `Take Offline`, `Arm Circuit Breakers` → `Turn On Protections`).
 - Re-rendered `public/og-image.png` and `youtube-thumbnail.png` to match the clean product aesthetic, updated `README.md`, redeployed Convex production + static hosting, and verified at `1440×900`, `390×844`, and `360×800` with 0 console errors.
+
+### 2026-12-29T09:28:00Z — Grafana-style 2D node graph, mobile vertical dependency list & live outage caption
+
+- Replaced the WebGL hexagon 3D view with a crisp, zero-overlap Grafana-style 2D SVG service dependency graph on desktop (`>= 768px`) and a full-width vertical dependency list on mobile (`< 768px`) with green/amber/red status dots, latency, uptime, and downstream calls (`src/components/TopologyCanvas3D.tsx`).
+- Added a live plain-English outage caption banner above the map (e.g. *Redis Session Cache slow → Global Edge CDN failing → API Gateway failing → 99.5% of traffic lost*) and converted the 4-step guide into a clean numbered `<ol>` list (`src/App.tsx`).
+- Regenerated `public/og-image.png` and `youtube-thumbnail.png` using the new 2D node graph, redeployed Convex production + static hosting, and verified live at `1440×900`, `390×844` (idle + mid-outage), and `360×800` with 0 console errors and 13/13 tests passing.

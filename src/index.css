@@ -54,3 +54,13 @@
 ::-webkit-scrollbar-track { background: #090B0E; }
 ::-webkit-scrollbar-thumb { background: #262C38; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #384152; }
+
+@keyframes fl-dash-flow {
+  to { stroke-dashoffset: -24; }
+}
+.fl-edge-storm {
+  animation: fl-dash-flow 0.65s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fl-edge-storm { animation: none !important; }
+}
