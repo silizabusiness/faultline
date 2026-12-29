@@ -54,10 +54,10 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
         ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
         : tel?.status === "isolated"
           ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-          : "bg-blue-500/10 text-blue-400 border-cyan-500/35";
+          : "bg-blue-500/10 text-blue-400 border-blue-500/35";
 
   return (
-    <aside className="relative z-10 w-full lg:w-[340px] shrink-0 h-full studio-glass border-l border-[#232833] flex flex-col overflow-hidden">
+    <aside className="relative z-10 w-full h-full bg-[#0F131B] flex flex-col overflow-hidden">
       {/* Tabs */}
       <div className="flex border-b border-[#232833]">
         <button
@@ -65,7 +65,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
           onClick={() => setTab("controls")}
           className={`flex-1 py-2.5 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer ${
             tab === "controls"
-              ? "text-blue-400 border-b-2 border-blue-500 bg-cyan-500/[0.06]"
+              ? "text-blue-400 border-b-2 border-blue-500 bg-blue-500/[0.08]"
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
@@ -77,7 +77,7 @@ export const NodeInspector: React.FC<NodeInspectorProps> = ({
           onClick={() => setTab("sentry")}
           className={`flex-1 py-2.5 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer ${
             tab === "sentry"
-              ? "text-blue-400 border-b-2 border-blue-500 bg-cyan-500/[0.06]"
+              ? "text-blue-400 border-b-2 border-blue-500 bg-blue-500/[0.08]"
               : "text-slate-400 hover:text-slate-200"
           }`}
         >

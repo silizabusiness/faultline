@@ -2,11 +2,14 @@ import type {
   BreakerState,
   DrillBreadcrumb,
   DrillResult,
+  ErrorBudgetImpact,
+  IncidentReportData,
   EdgeTelemetry,
   NodeDefenseConfig,
   NodeFaultConfig,
   NodeStatus,
   NodeTelemetry,
+  RecommendedFix,
   ResilienceCertificate,
   ServiceEdge,
   ServiceNode,
@@ -166,7 +169,10 @@ export function computeCascadeTick(params: {
 
       const childBad = child.errorRate > 0.18 || child.p95LatencyMs > node.timeoutMs * 0.65;
 
-      // Circuit breaker check on upstream caller
+      // Circuit breaker check on upstream caller (CLOSED -> OPEN -> HALF_OPEN)
+      if (defense.circuitBreaker && !childBad && prev?.breakerState === "OPEN") {
+        breakerState = "HALF_OPEN";
+      }
       if (defense.circuitBreaker && childBad && tick >= 1) {
         breakerState = "OPEN";
         // Breaker opens immediately: sheds failing dependency to fast fallback (12ms, tiny error)
@@ -249,6 +255,8 @@ export function computeCascadeTick(params: {
     // Queueing delay explodes non-linearly above 95% utilization
     const queueDelayMs = queueUtil > 0.95 ? Math.pow(queueUtil - 0.95, 1.8) * 1400 : 0;
     const p95LatencyMs = round2(clamp(rawLatencyMs + queueDelayMs, node.baseLatencyMs, node.timeoutMs * 2.4));
+    const tailFactor = 1.18 + Math.max(0, queueUtil - 0.75) * 0.48 + Math.max(0, retryAmp - 1) * 0.18;
+    const p99LatencyMs = round2(clamp(p95LatencyMs * tailFactor, p95LatencyMs, node.timeoutMs * 3.6));
 
     // Timeout & saturation errors
     const saturationError =
@@ -282,6 +290,7 @@ export function computeCascadeTick(params: {
       effectiveRps: round2(effectiveRps),
       queueUtilization: round2(queueUtil),
       p95LatencyMs,
+      p99LatencyMs,
       errorRate: round2(combinedError),
       availabilityPct,
       retryAmplification: round2(retryAmp),
@@ -295,6 +304,9 @@ export function computeCascadeTick(params: {
   const systemAvailabilityPct = nodeTelemetry[ingressNode.id]?.availabilityPct ?? blueprint.claimedSla;
   const criticalPathLatencyMs = round2(
     Math.max(...edgeNodes.map((n) => nodeTelemetry[n.id]?.p95LatencyMs ?? n.baseLatencyMs))
+  );
+  const criticalPathP99Ms = round2(
+    Math.max(...edgeNodes.map((n) => nodeTelemetry[n.id]?.p99LatencyMs ?? n.baseLatencyMs * 1.2))
   );
   const peakRetryAmplification = round2(
     Math.max(1, ...Object.values(nodeTelemetry).map((t) => t.retryAmplification))
@@ -322,6 +334,7 @@ export function computeCascadeTick(params: {
       tick,
       systemAvailabilityPct,
       criticalPathLatencyMs,
+      criticalPathP99Ms,
       peakRetryAmplification,
       blastRadiusNodes,
       trippedBreakers,
@@ -504,4 +517,218 @@ export function buildResilienceCertificate(params: {
   };
 
   return { unguarded, hardened, certificate };
+}
+
+
+/**
+ * Computes 30-day SLO Error Budget impact using standard Google SRE workbook formulas.
+ * 30 days = 43,200 minutes. Burn rate = actual error rate / allowed error rate.
+ */
+export function computeErrorBudgetImpact(
+  claimedSlaPct: number,
+  actualAvailabilityPct: number
+): ErrorBudgetImpact {
+  const allowedErrorRatePct = Math.max(0.0001, round2(100 - claimedSlaPct));
+  const monthlyBudgetMinutes = round2((43200 * allowedErrorRatePct) / 100);
+  const actualErrorRatePct = Math.max(0, round2(100 - actualAvailabilityPct));
+  const burnRateMultiplier = round2(actualErrorRatePct / allowedErrorRatePct);
+  const downtimePerHourSec = Math.round((actualErrorRatePct / 100) * 3600);
+  const minutesToExhaustBudget =
+    burnRateMultiplier > 0.01 ? round2(monthlyBudgetMinutes / burnRateMultiplier) : null;
+
+  let status: ErrorBudgetImpact["status"] = "within_budget";
+  if (burnRateMultiplier >= 14.4) {
+    status = "exhausted"; // Google SRE multi-window critical alert threshold (2% budget in 1h)
+  } else if (burnRateMultiplier >= 2) {
+    status = "fast_burn";
+  }
+
+  return {
+    claimedSlaPct,
+    allowedErrorRatePct,
+    monthlyBudgetMinutes,
+    actualErrorRatePct,
+    burnRateMultiplier,
+    minutesToExhaustBudget,
+    downtimePerHourSec,
+    status,
+  };
+}
+
+/**
+ * Runs real counterfactual drills in the simulation engine to rank concrete SRE fixes
+ * with exact projected improvements (no synthetic or hardcoded numbers).
+ */
+export function computeRecommendedFixes(params: {
+  blueprint: TopologyBlueprint;
+  faults: Record<string, NodeFaultConfig>;
+  currentDefenses: Record<string, NodeDefenseConfig>;
+  baselineDrill: DrillResult;
+}): RecommendedFix[] {
+  const { blueprint, faults, currentDefenses, baselineDrill } = params;
+  const baselineFinal = baselineDrill.finalAvailabilityPct;
+  const baselineP95 = baselineDrill.ticks[baselineDrill.ticks.length - 1]?.criticalPathLatencyMs ?? 0;
+
+  const cloneDefenses = (): Record<string, NodeDefenseConfig> => {
+    const out: Record<string, NodeDefenseConfig> = {};
+    for (const n of blueprint.nodes) {
+      out[n.id] = { ...(currentDefenses[n.id] ?? DEFAULT_DEFENSE) };
+    }
+    return out;
+  };
+
+  // Candidate 1: Circuit Breakers on upstream callers
+  const cbPatch = cloneDefenses();
+  for (const n of blueprint.nodes) cbPatch[n.id].circuitBreaker = true;
+
+  // Candidate 2: Retry Budget Caps (<=1.15x)
+  const retryPatch = cloneDefenses();
+  for (const n of blueprint.nodes) retryPatch[n.id].retryBudgetCap = true;
+
+  // Candidate 3: Load Shedding
+  const shedPatch = cloneDefenses();
+  for (const n of blueprint.nodes) shedPatch[n.id].loadShedding = true;
+
+  // Candidate 4: Full Defense-in-Depth
+  const fullPatch = cloneDefenses();
+  for (const n of blueprint.nodes) {
+    fullPatch[n.id] = { ...HARDENED_DEFENSE };
+  }
+
+  const candidates: {
+    id: string;
+    title: string;
+    rationale: string;
+    targetScope: string;
+    patch: Record<string, NodeDefenseConfig>;
+  }[] = [
+    {
+      id: "fix-circuit-breakers",
+      title: "Enable Circuit Breakers on Synchronous Callers",
+      rationale:
+        "Trips upstream callers to OPEN state on error/timeout spikes, isolating failing dependencies to a fast fallback path.",
+      targetScope: "All synchronous upstream callers",
+      patch: cbPatch,
+    },
+    {
+      id: "fix-retry-budget",
+      title: "Enforce 1.15x Retry Budget Cap",
+      rationale:
+        "Prevents unbounded exponential retry storms from multiplying traffic into an already saturated dependency.",
+      targetScope: "Edge & compute retry policies",
+      patch: retryPatch,
+    },
+    {
+      id: "fix-load-shedding",
+      title: "Enable Adaptive Load Shedding",
+      rationale:
+        "Caps worker queue depth before thread-pool deadlock, bounding p95/p99 tail latency on the critical path.",
+      targetScope: "High-utilization service queues",
+      patch: shedPatch,
+    },
+    {
+      id: "fix-full-hardening",
+      title: "Apply Full Defense-in-Depth Stack",
+      rationale:
+        "Combines circuit breakers, retry budgets, and load shedding across the entire topology to protect the claimed SLO.",
+      targetScope: `All ${blueprint.nodes.length} services`,
+      patch: fullPatch,
+    },
+  ];
+
+  const results: RecommendedFix[] = candidates.map((c) => {
+    const sim = runDeterministicDrill({
+      blueprint,
+      faults,
+      defenses: c.patch,
+      mode: "custom",
+    });
+    const lastTick = sim.ticks[sim.ticks.length - 1];
+    const gain = round2(sim.finalAvailabilityPct - baselineFinal);
+    const p95Red = round2(Math.max(0, baselineP95 - (lastTick?.criticalPathLatencyMs ?? baselineP95)));
+    return {
+      id: c.id,
+      title: c.title,
+      rationale: c.rationale,
+      targetScope: c.targetScope,
+      projectedFinalAvailabilityPct: sim.finalAvailabilityPct,
+      availabilityGainPts: gain,
+      projectedP95Ms: lastTick?.criticalPathLatencyMs ?? 0,
+      p95ReductionMs: p95Red,
+      projectedP99Ms: lastTick?.criticalPathP99Ms ?? 0,
+      projectedPeakRetry: sim.peakRetryAmplification,
+      defensePatch: c.patch,
+    };
+  });
+
+  // Sort by highest availability gain, then lowest p95 latency
+  return results.sort(
+    (a, b) => b.availabilityGainPts - a.availabilityGainPts || a.projectedP95Ms - b.projectedP95Ms
+  );
+}
+
+/**
+ * Generates a complete, deterministic SRE Incident Report (postmortem) from a real drill run.
+ */
+export function generateIncidentReport(params: {
+  blueprint: TopologyBlueprint;
+  drill: DrillResult;
+  faults: Record<string, NodeFaultConfig>;
+  defenses: Record<string, NodeDefenseConfig>;
+  scenarioName: string;
+  sentryTraceId?: string;
+}): IncidentReportData {
+  const { blueprint, drill, faults, defenses, scenarioName, sentryTraceId } = params;
+  const originNode =
+    blueprint.nodes.find((n) => n.id === drill.originNodeId) ?? blueprint.nodes[0];
+  const originFault = faults[originNode.id] ?? DEFAULT_FAULT;
+
+  const errorBudget = computeErrorBudgetImpact(blueprint.claimedSla, drill.finalAvailabilityPct);
+  const recommendedFixes = computeRecommendedFixes({
+    blueprint,
+    faults,
+    currentDefenses: defenses,
+    baselineDrill: drill,
+  });
+
+  const { unguarded, hardened, certificate } = buildResilienceCertificate({
+    blueprint,
+    faults,
+  });
+
+  let severity: IncidentReportData["severity"] = "RESOLVED";
+  if (drill.finalAvailabilityPct < 85) severity = "SEV-1";
+  else if (drill.finalAvailabilityPct < blueprint.claimedSla - 0.5) severity = "SEV-2";
+
+  const finalSnap = drill.ticks[drill.ticks.length - 1];
+  const blastCount = finalSnap?.blastRadiusNodes.length ?? 0;
+
+  const executiveSummary =
+    severity === "RESOLVED"
+      ? `During the "${scenarioName}" drill on ${blueprint.name}, active resilience controls contained the fault on ${originNode.name}. Critical-path availability held at ${drill.finalAvailabilityPct}% with p95 latency at ${Math.round(finalSnap?.criticalPathLatencyMs ?? 0)}ms and ${drill.trippedBreakers.length} circuit breaker(s) isolating blast radius.`
+      : `Fault injection ("${scenarioName}") on ${originNode.name} propagated across ${blastCount} of ${blueprint.nodes.length} services, dropping ${blueprint.name} availability from ${blueprint.claimedSla}% to ${drill.finalAvailabilityPct}% (min ${drill.minAvailabilityPct}%). Peak retry amplification reached ${drill.peakRetryAmplification}x, burning the 30-day SLO error budget at ${errorBudget.burnRateMultiplier}x the sustainable rate.`;
+
+  const rootCause =
+    originFault.kind === "none"
+      ? `Baseline healthy verification on ${blueprint.name}; no active fault injected.`
+      : `${originNode.name} experienced a "${originFault.kind}" fault (+${Math.round(originFault.addedLatencyMs)}ms added latency, ${Math.round(originFault.errorRate * 100)}% direct error rate). Synchronous upstream callers retried without sufficient isolation, driving worker-pool queue saturation via Little's Law (L = λ·W) and exhausting upstream timeouts.`;
+
+  return {
+    reportId: `INC-${Date.now().toString(36).toUpperCase()}`,
+    generatedAt: Date.now(),
+    topologyName: blueprint.name,
+    scenarioName,
+    severity,
+    executiveSummary,
+    rootCause,
+    originNodeId: originNode.id,
+    originNodeName: originNode.name,
+    drill,
+    errorBudget,
+    recommendedFixes,
+    certificate,
+    unguardedTicks: unguarded.ticks,
+    hardenedTicks: hardened.ticks,
+    sentryTraceId,
+  };
 }

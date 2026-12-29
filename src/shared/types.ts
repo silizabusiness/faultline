@@ -6,6 +6,8 @@ export type NodeStatus = "healthy" | "degraded" | "critical" | "isolated";
 
 export type BreakerState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
+export type AppView = "sim" | "map" | "scenarios" | "report" | "history";
+
 export interface ServiceNode {
   id: string;
   name: string;
@@ -66,6 +68,7 @@ export interface NodeTelemetry {
   effectiveRps: number;
   queueUtilization: number; // 0.0 to 2.5+
   p95LatencyMs: number;
+  p99LatencyMs: number;
   errorRate: number; // 0.0 to 1.0
   availabilityPct: number; // 0 to 100
   retryAmplification: number; // 1.0+
@@ -84,6 +87,7 @@ export interface TickSnapshot {
   tick: number; // 0..14 (seconds)
   systemAvailabilityPct: number;
   criticalPathLatencyMs: number;
+  criticalPathP99Ms: number;
   peakRetryAmplification: number;
   blastRadiusNodes: string[];
   trippedBreakers: string[];
@@ -134,6 +138,88 @@ export interface ResilienceCertificate {
   slaImprovementPts: number;
   downtimeSavedPerHourSec: number;
   verificationHash: string;
+}
+
+export interface ErrorBudgetImpact {
+  claimedSlaPct: number;
+  allowedErrorRatePct: number;
+  monthlyBudgetMinutes: number;
+  actualErrorRatePct: number;
+  burnRateMultiplier: number;
+  minutesToExhaustBudget: number | null;
+  downtimePerHourSec: number;
+  status: "within_budget" | "fast_burn" | "exhausted";
+}
+
+export interface ScenarioDefinition {
+  id: string;
+  name: string;
+  shortName: string;
+  category: "cache" | "region" | "deploy" | "dns" | "third_party";
+  severity: "SEV-1" | "SEV-2";
+  summary: string;
+  realWorldRef: string;
+  faultKind: FaultKind;
+  addedLatencyMs: number;
+  errorRate: number;
+  preferredTiers: ServiceTier[];
+  nameHints: string[];
+}
+
+export interface RecommendedFix {
+  id: string;
+  title: string;
+  rationale: string;
+  targetScope: string;
+  projectedFinalAvailabilityPct: number;
+  availabilityGainPts: number;
+  projectedP95Ms: number;
+  p95ReductionMs: number;
+  projectedP99Ms: number;
+  projectedPeakRetry: number;
+  defensePatch: Record<string, NodeDefenseConfig>;
+}
+
+export interface IncidentReportData {
+  reportId: string;
+  generatedAt: number;
+  topologyName: string;
+  scenarioName: string;
+  severity: "SEV-1" | "SEV-2" | "RESOLVED";
+  executiveSummary: string;
+  rootCause: string;
+  originNodeId: string;
+  originNodeName: string;
+  drill: DrillResult;
+  errorBudget: ErrorBudgetImpact;
+  recommendedFixes: RecommendedFix[];
+  certificate: ResilienceCertificate;
+  unguardedTicks: TickSnapshot[];
+  hardenedTicks: TickSnapshot[];
+  sentryTraceId?: string;
+}
+
+export interface DrillHistoryEntry {
+  id: string;
+  createdAt: number;
+  topologyId: string;
+  topologyName: string;
+  scenarioId: string;
+  scenarioName: string;
+  mode: "unguarded" | "hardened" | "custom";
+  originNodeId: string;
+  originNodeName: string;
+  claimedSlaPct: number;
+  minAvailabilityPct: number;
+  finalAvailabilityPct: number;
+  peakP95Ms: number;
+  peakP99Ms: number;
+  peakRetryAmplification: number;
+  blastRadiusCount: number;
+  totalNodes: number;
+  persistedToConvex: boolean;
+  sentryTraceId?: string;
+  report: IncidentReportData;
 }
 
 export interface ParsedVoiceCommand {

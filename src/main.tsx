@@ -9,7 +9,7 @@ import { OptionalWorkosProvider } from "./lib/workos";
 initFaultlineSentry();
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
-const convexClient = convexUrl ? new ConvexReactClient(convexUrl) : null;
+export const convexClient = convexUrl ? new ConvexReactClient(convexUrl) : null;
 
 const rootTree = convexClient ? (
   <ConvexProvider client={convexClient}>

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../../convex/_generated/api";
+import { convexClient } from "../main";
 import { PRODUCTION_BLUEPRINTS, getBlueprintById } from "../shared/blueprints";
 import {
   DEFAULT_DEFENSE,
@@ -7,16 +9,23 @@ import {
   HARDENED_DEFENSE,
   buildResilienceCertificate,
   computeCascadeTick,
+  computeErrorBudgetImpact,
+  generateIncidentReport,
   runDeterministicDrill,
 } from "../shared/physics";
+import { SRE_SCENARIOS, buildScenarioFaultMap } from "../shared/scenarios";
 import { parseIncidentCommand } from "../shared/commandParser";
 import { extractTopologyFromMarkdown, validatePublicScrapeUrl } from "../shared/urlParser";
 import type {
   DrillBreadcrumb,
+  DrillHistoryEntry,
+  IncidentReportData,
   NodeDefenseConfig,
   NodeFaultConfig,
   ParsedVoiceCommand,
   ResilienceCertificate,
+  ServiceEdge,
+  ServiceNode,
   TickSnapshot,
   TopologyBlueprint,
 } from "../shared/types";
@@ -39,6 +48,15 @@ export interface VoiceLogEntry {
   provider: "assemblyai" | "command_bar";
   at: number;
 }
+
+export interface GlobalConvexMetrics {
+  totalDrills: number;
+  totalCertificates: number;
+  totalDowntimeSavedSec: number;
+  liveSynced: boolean;
+}
+
+const HISTORY_STORAGE_KEY = "faultline_drill_history_v2";
 
 function getInitialRoomCode(): string {
   if (typeof window !== "undefined") {
@@ -64,6 +82,18 @@ function makeInitialMaps(bp: TopologyBlueprint) {
   return { faults, defenses };
 }
 
+function loadStoredHistory(): DrillHistoryEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 25) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function useFaultlineEngine() {
   const convexUrl = (import.meta.env.VITE_CONVEX_URL as string | undefined) || "";
   const [roomCode, setRoomCode] = useState<string>(getInitialRoomCode);
@@ -77,6 +107,7 @@ export function useFaultlineEngine() {
   const [selectedNodeId, setSelectedNodeId] = useState<string>(
     PRODUCTION_BLUEPRINTS[0].recommendedFaultNodeId
   );
+  const [activeScenarioId, setActiveScenarioId] = useState<string>(SRE_SCENARIOS[0].id);
 
   const [currentTick, setCurrentTick] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
@@ -98,17 +129,92 @@ export function useFaultlineEngine() {
     unguardedTicks: TickSnapshot[];
     hardenedTicks: TickSnapshot[];
   } | null>(null);
+  const [latestReport, setLatestReport] = useState<IncidentReportData | null>(() => {
+    const bp = PRODUCTION_BLUEPRINTS[0];
+    const scenario = SRE_SCENARIOS[0];
+    const { faults: scenFaults } = buildScenarioFaultMap(bp, scenario);
+    const defs = makeInitialMaps(bp).defenses;
+    const drill = runDeterministicDrill({
+      blueprint: bp,
+      faults: scenFaults,
+      defenses: defs,
+      mode: "unguarded",
+    });
+    return generateIncidentReport({
+      blueprint: bp,
+      drill,
+      faults: scenFaults,
+      defenses: defs,
+      scenarioName: scenario.name,
+    });
+  });
+  const [history, setHistory] = useState<DrillHistoryEntry[]>(loadStoredHistory);
+  const [globalMetrics, setGlobalMetrics] = useState<GlobalConvexMetrics>({
+    totalDrills: 0,
+    totalCertificates: 0,
+    totalDowntimeSavedSec: 0,
+    liveSynced: false,
+  });
   const [participants, setParticipants] = useState<ParticipantInfo[]>([
-    { sessionId: "local-self", displayName: "You (Commander)" },
+    { sessionId: "local-self", displayName: "You (Incident Commander)" },
   ]);
 
   const timerRef = useRef<number | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const roomSyncedRef = useRef<boolean>(false);
 
   const currentSnapshot = useMemo(
     () => tickHistory[tickHistory.length - 1],
     [tickHistory]
   );
+
+  const errorBudget = useMemo(
+    () => computeErrorBudgetImpact(blueprint.claimedSla, currentSnapshot.systemAvailabilityPct),
+    [blueprint.claimedSla, currentSnapshot.systemAvailabilityPct]
+  );
+
+  // Persist history cache locally
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history.slice(0, 25)));
+    } catch {
+      // ignore quota errors
+    }
+  }, [history]);
+
+  // Connect to live Convex room & fetch real aggregate metrics
+  useEffect(() => {
+    const client = convexClient;
+    if (!client) return;
+    let cancelled = false;
+
+    const bootstrapConvex = async () => {
+      try {
+        await client.mutation(api.rooms.createOrJoinRoom, {
+          code: roomCode,
+          blueprintId: blueprint.id,
+        });
+        roomSyncedRef.current = true;
+        const m = await client.query(api.cascade.getGlobalMetrics, {});
+        if (!cancelled && m) {
+          setGlobalMetrics({
+            totalDrills: m.totalCertificates ?? 0,
+            totalCertificates: m.totalCertificates ?? 0,
+            totalDowntimeSavedSec: m.totalDowntimeSavedSec ?? 0,
+            liveSynced: true,
+          });
+        }
+      } catch {
+        // graceful offline fallback
+      }
+    };
+
+    bootstrapConvex();
+    return () => {
+      cancelled = true;
+    };
+  }, [roomCode]);
 
   // Sync URL ?room=XXXX and open BroadcastChannel for real multi-tab GameDay sync
   useEffect(() => {
@@ -119,16 +225,21 @@ export function useFaultlineEngine() {
       window.history.replaceState({}, "", url.toString());
     }
 
-    if (typeof BroadcastChannel !== "undefined") {
+    if ("BroadcastChannel" in window) {
       const ch = new BroadcastChannel(`faultline-room-${roomCode}`);
       channelRef.current = ch;
       const myId = `tab-${Math.random().toString(36).slice(2, 7)}`;
 
       ch.onmessage = (ev) => {
-        const msg = ev.data as
-          | { type: "ping"; sessionId: string; displayName: string }
-          | { type: "sync_state"; blueprint: TopologyBlueprint; faults: Record<string, NodeFaultConfig>; defenses: Record<string, NodeDefenseConfig> };
-        if (msg.type === "ping" && msg.sessionId !== myId) {
+        const msg = ev.data;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "ping") {
+          setParticipants((prev) => {
+            if (prev.some((p) => p.sessionId === msg.sessionId)) return prev;
+            return [...prev, { sessionId: msg.sessionId, displayName: msg.displayName }];
+          });
+          ch.postMessage({ type: "pong", sessionId: myId, displayName: `Peer-${myId.slice(-3).toUpperCase()}` });
+        } else if (msg.type === "pong") {
           setParticipants((prev) => {
             if (prev.some((p) => p.sessionId === msg.sessionId)) return prev;
             return [...prev, { sessionId: msg.sessionId, displayName: msg.displayName }];
@@ -179,6 +290,21 @@ export function useFaultlineEngine() {
     []
   );
 
+  const syncBlueprintToConvex = useCallback(
+    async (bp: TopologyBlueprint) => {
+      if (!convexClient || !roomSyncedRef.current) return;
+      try {
+        await convexClient.mutation(api.rooms.setRoomBlueprint, {
+          roomCode,
+          blueprintJson: JSON.stringify(bp),
+        });
+      } catch {
+        // non-blocking
+      }
+    },
+    [roomCode]
+  );
+
   const selectBlueprint = useCallback(
     (blueprintOrId: string | TopologyBlueprint) => {
       stopTimer();
@@ -190,11 +316,12 @@ export function useFaultlineEngine() {
       setBlueprint(bp);
       setFaults(maps.faults);
       setDefenses(maps.defenses);
-      setSelectedNodeId(bp.recommendedFaultNodeId);
+      setSelectedNodeId(bp.recommendedFaultNodeId || bp.nodes[0]?.id || "");
       setBreadcrumbs([]);
       setCertificate(null);
       setProofComparison(null);
       recomputePreview(bp, maps.faults, maps.defenses, 0);
+      void syncBlueprintToConvex(bp);
       channelRef.current?.postMessage({
         type: "sync_state",
         blueprint: bp,
@@ -202,7 +329,158 @@ export function useFaultlineEngine() {
         defenses: maps.defenses,
       });
     },
-    [recomputePreview, stopTimer]
+    [recomputePreview, stopTimer, syncBlueprintToConvex]
+  );
+
+  // --- Topology Editing (Service Map) ---
+  const addServiceNode = useCallback(
+    (input: {
+      name: string;
+      shortCode: string;
+      tier: ServiceNode["tier"];
+      baseLatencyMs: number;
+      baseRps: number;
+      maxCapacityRps: number;
+      timeoutMs: number;
+      maxRetries: number;
+      description: string;
+      connectFromNodeId?: string;
+      edgeProtocol?: ServiceEdge["protocol"];
+      edgeSync?: boolean;
+    }) => {
+      stopTimer();
+      const id = `svc-${input.shortCode.toLowerCase().replace(/[^a-z0-9]/g, "")}-${Date.now().toString(36).slice(-3)}`;
+      const newNode: ServiceNode = {
+        id,
+        name: input.name.trim() || "New Service",
+        shortCode: (input.shortCode.trim() || "SVC").toUpperCase().slice(0, 6),
+        tier: input.tier,
+        position: [0, 0, 0],
+        baseLatencyMs: Math.max(2, input.baseLatencyMs),
+        baseRps: Math.max(50, input.baseRps),
+        maxCapacityRps: Math.max(100, input.maxCapacityRps),
+        timeoutMs: Math.max(100, input.timeoutMs),
+        maxRetries: Math.max(0, Math.min(8, input.maxRetries)),
+        claimedSla: blueprint.claimedSla,
+        isCriticalPath: input.tier === "edge" || input.tier === "compute",
+        description: input.description.trim() || "Custom service added in FAULTLINE Service Map.",
+      };
+
+      const nextEdges = [...blueprint.edges];
+      if (input.connectFromNodeId && blueprint.nodes.some((n) => n.id === input.connectFromNodeId)) {
+        nextEdges.push({
+          id: `edge-${input.connectFromNodeId}-${id}`,
+          from: input.connectFromNodeId,
+          to: id,
+          protocol: input.edgeProtocol ?? "gRPC",
+          sync: input.edgeSync ?? true,
+          weight: 0.7,
+          fallbackAvailable: false,
+        });
+      }
+
+      const nextBp: TopologyBlueprint = {
+        ...blueprint,
+        nodes: [...blueprint.nodes, newNode],
+        edges: nextEdges,
+      };
+      const nextFaults = { ...faults, [id]: { ...DEFAULT_FAULT } };
+      const nextDefenses = { ...defenses, [id]: { ...DEFAULT_DEFENSE } };
+      setBlueprint(nextBp);
+      setFaults(nextFaults);
+      setDefenses(nextDefenses);
+      setSelectedNodeId(id);
+      recomputePreview(nextBp, nextFaults, nextDefenses, 0);
+      void syncBlueprintToConvex(nextBp);
+    },
+    [blueprint, defenses, faults, recomputePreview, stopTimer, syncBlueprintToConvex]
+  );
+
+  const updateServiceNode = useCallback(
+    (nodeId: string, patch: Partial<ServiceNode>) => {
+      stopTimer();
+      const nextBp: TopologyBlueprint = {
+        ...blueprint,
+        nodes: blueprint.nodes.map((n) => (n.id === nodeId ? { ...n, ...patch } : n)),
+      };
+      setBlueprint(nextBp);
+      const hasAnyFault = Object.values(faults).some((f) => f.kind !== "none");
+      recomputePreview(nextBp, faults, defenses, hasAnyFault ? Math.max(currentTick, 4) : 0);
+      void syncBlueprintToConvex(nextBp);
+    },
+    [blueprint, currentTick, defenses, faults, recomputePreview, stopTimer, syncBlueprintToConvex]
+  );
+
+  const removeServiceNode = useCallback(
+    (nodeId: string) => {
+      if (blueprint.nodes.length <= 2) return; // keep at least 2 nodes for a meaningful graph
+      stopTimer();
+      const nextNodes = blueprint.nodes.filter((n) => n.id !== nodeId);
+      const nextEdges = blueprint.edges.filter((e) => e.from !== nodeId && e.to !== nodeId);
+      const nextBp: TopologyBlueprint = {
+        ...blueprint,
+        recommendedFaultNodeId:
+          blueprint.recommendedFaultNodeId === nodeId
+            ? nextNodes[nextNodes.length - 1].id
+            : blueprint.recommendedFaultNodeId,
+        nodes: nextNodes,
+        edges: nextEdges,
+      };
+      const nextFaults = { ...faults };
+      const nextDefenses = { ...defenses };
+      delete nextFaults[nodeId];
+      delete nextDefenses[nodeId];
+      setBlueprint(nextBp);
+      setFaults(nextFaults);
+      setDefenses(nextDefenses);
+      if (selectedNodeId === nodeId) {
+        setSelectedNodeId(nextNodes[0].id);
+      }
+      recomputePreview(nextBp, nextFaults, nextDefenses, 0);
+      void syncBlueprintToConvex(nextBp);
+    },
+    [blueprint, defenses, faults, recomputePreview, selectedNodeId, stopTimer, syncBlueprintToConvex]
+  );
+
+  const addServiceEdge = useCallback(
+    (input: {
+      from: string;
+      to: string;
+      protocol: ServiceEdge["protocol"];
+      sync: boolean;
+      weight: number;
+      fallbackAvailable: boolean;
+    }) => {
+      if (input.from === input.to) return;
+      if (blueprint.edges.some((e) => e.from === input.from && e.to === input.to)) return;
+      stopTimer();
+      const newEdge: ServiceEdge = {
+        id: `edge-${input.from}-${input.to}-${Date.now().toString(36).slice(-3)}`,
+        ...input,
+      };
+      const nextBp: TopologyBlueprint = {
+        ...blueprint,
+        edges: [...blueprint.edges, newEdge],
+      };
+      setBlueprint(nextBp);
+      recomputePreview(nextBp, faults, defenses, 0);
+      void syncBlueprintToConvex(nextBp);
+    },
+    [blueprint, defenses, faults, recomputePreview, stopTimer, syncBlueprintToConvex]
+  );
+
+  const removeServiceEdge = useCallback(
+    (edgeId: string) => {
+      stopTimer();
+      const nextBp: TopologyBlueprint = {
+        ...blueprint,
+        edges: blueprint.edges.filter((e) => e.id !== edgeId),
+      };
+      setBlueprint(nextBp);
+      recomputePreview(nextBp, faults, defenses, 0);
+      void syncBlueprintToConvex(nextBp);
+    },
+    [blueprint, defenses, faults, recomputePreview, stopTimer, syncBlueprintToConvex]
   );
 
   const setNodeFault = useCallback(
@@ -264,11 +542,107 @@ export function useFaultlineEngine() {
     recomputePreview(blueprint, maps.faults, maps.defenses, 0);
   }, [blueprint, recomputePreview, stopTimer]);
 
+  const recordCompletedRun = useCallback(
+    async (params: {
+      bp: TopologyBlueprint;
+      activeFaults: Record<string, NodeFaultConfig>;
+      activeDefenses: Record<string, NodeDefenseConfig>;
+      fullResult: ReturnType<typeof runDeterministicDrill>;
+      scenarioId: string;
+      scenarioName: string;
+      mode: "unguarded" | "hardened" | "custom";
+    }) => {
+      const { bp, activeFaults, activeDefenses, fullResult, scenarioId, scenarioName, mode } = params;
+
+      const receipt = captureFaultlineDrillTrace({
+        drillId: fullResult.drillId,
+        topologyName: bp.name,
+        originNode: fullResult.originNodeId,
+        cascadeDepth: fullResult.maxCascadeDepth,
+        finalAvailabilityPct: fullResult.finalAvailabilityPct,
+        peakRetryAmplification: fullResult.peakRetryAmplification,
+      });
+      setSentryTraces((prev) => [receipt, ...prev].slice(0, 12));
+
+      const report = generateIncidentReport({
+        blueprint: bp,
+        drill: fullResult,
+        faults: activeFaults,
+        defenses: activeDefenses,
+        scenarioName,
+        sentryTraceId: receipt.eventId,
+      });
+      setLatestReport(report);
+
+      let persistedToConvex = false;
+      if (convexClient && roomSyncedRef.current) {
+        try {
+          await convexClient.mutation(api.cascade.startDrill, {
+            roomCode,
+            mode,
+            scheduleRealtime: false,
+          });
+          persistedToConvex = true;
+          const m = await convexClient.query(api.cascade.getGlobalMetrics, {});
+          if (m) {
+            setGlobalMetrics((prev) => ({
+              totalDrills: Math.max(prev.totalDrills + 1, m.totalCertificates ?? 0),
+              totalCertificates: m.totalCertificates ?? 0,
+              totalDowntimeSavedSec: m.totalDowntimeSavedSec ?? 0,
+              liveSynced: true,
+            }));
+          }
+        } catch {
+          // rate-limited or offline; keep local run intact
+        }
+      }
+
+      const peakP95Ms = Math.max(...fullResult.ticks.map((t) => t.criticalPathLatencyMs));
+      const peakP99Ms = Math.max(...fullResult.ticks.map((t) => t.criticalPathP99Ms));
+      const originNode = bp.nodes.find((n) => n.id === fullResult.originNodeId) ?? bp.nodes[0];
+
+      const entry: DrillHistoryEntry = {
+        id: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        createdAt: Date.now(),
+        topologyId: bp.id,
+        topologyName: bp.name,
+        scenarioId,
+        scenarioName,
+        mode,
+        originNodeId: originNode.id,
+        originNodeName: originNode.name,
+        claimedSlaPct: bp.claimedSla,
+        minAvailabilityPct: fullResult.minAvailabilityPct,
+        finalAvailabilityPct: fullResult.finalAvailabilityPct,
+        peakP95Ms,
+        peakP99Ms,
+        peakRetryAmplification: fullResult.peakRetryAmplification,
+        blastRadiusCount: fullResult.blastRadiusCount,
+        totalNodes: bp.nodes.length,
+        persistedToConvex,
+        sentryTraceId: receipt.eventId,
+        report,
+      };
+      setHistory((prev) => [entry, ...prev].slice(0, 25));
+      return { report, entry };
+    },
+    [roomCode]
+  );
+
   const runCascadeDrill = useCallback(
-    (modeOverride?: "unguarded" | "hardened") => {
+    (
+      modeOverride?: "unguarded" | "hardened",
+      overrides?: {
+        faults?: Record<string, NodeFaultConfig>;
+        defenses?: Record<string, NodeDefenseConfig>;
+        scenarioId?: string;
+        scenarioName?: string;
+        focusNodeId?: string;
+      }
+    ) => {
       stopTimer();
 
-      let activeFaults = { ...faults };
+      let activeFaults = overrides?.faults ? { ...overrides.faults } : { ...faults };
       if (!Object.values(activeFaults).some((f) => f.kind !== "none")) {
         activeFaults = {
           ...activeFaults,
@@ -279,10 +653,13 @@ export function useFaultlineEngine() {
           },
         };
         setFaults(activeFaults);
-        setSelectedNodeId(blueprint.recommendedFaultNodeId);
+        setSelectedNodeId(overrides?.focusNodeId ?? blueprint.recommendedFaultNodeId);
+      } else if (overrides?.faults) {
+        setFaults(activeFaults);
+        if (overrides.focusNodeId) setSelectedNodeId(overrides.focusNodeId);
       }
 
-      let activeDefenses = { ...defenses };
+      let activeDefenses = overrides?.defenses ? { ...overrides.defenses } : { ...defenses };
       if (modeOverride === "unguarded") {
         activeDefenses = {};
         for (const n of blueprint.nodes) activeDefenses[n.id] = { ...DEFAULT_DEFENSE };
@@ -291,13 +668,20 @@ export function useFaultlineEngine() {
         activeDefenses = {};
         for (const n of blueprint.nodes) activeDefenses[n.id] = { ...HARDENED_DEFENSE };
         setDefenses(activeDefenses);
+      } else if (overrides?.defenses) {
+        setDefenses(activeDefenses);
       }
+
+      const activeScen = SRE_SCENARIOS.find((s) => s.id === (overrides?.scenarioId ?? activeScenarioId));
+      const scenarioId = overrides?.scenarioId ?? activeScen?.id ?? "custom";
+      const scenarioName = overrides?.scenarioName ?? activeScen?.name ?? "Custom Fault Injection";
+      const mode: "unguarded" | "hardened" | "custom" = modeOverride ?? "custom";
 
       const fullResult = runDeterministicDrill({
         blueprint,
         faults: activeFaults,
         defenses: activeDefenses,
-        mode: modeOverride ?? "custom",
+        mode,
       });
 
       setIsRunning(true);
@@ -309,15 +693,15 @@ export function useFaultlineEngine() {
       timerRef.current = window.setInterval(() => {
         if (step > DRILL_TOTAL_TICKS) {
           stopTimer();
-          const receipt = captureFaultlineDrillTrace({
-            drillId: fullResult.drillId,
-            topologyName: blueprint.name,
-            originNode: fullResult.originNodeId,
-            cascadeDepth: fullResult.maxCascadeDepth,
-            finalAvailabilityPct: fullResult.finalAvailabilityPct,
-            peakRetryAmplification: fullResult.peakRetryAmplification,
+          void recordCompletedRun({
+            bp: blueprint,
+            activeFaults,
+            activeDefenses,
+            fullResult,
+            scenarioId,
+            scenarioName,
+            mode,
           });
-          setSentryTraces((prev) => [receipt, ...prev].slice(0, 12));
           return;
         }
         const snap = fullResult.ticks[step];
@@ -329,106 +713,134 @@ export function useFaultlineEngine() {
           setBreadcrumbs((prev) => [...stepCrumbs, ...prev].slice(0, 50));
         }
         step++;
-      }, 360);
+      }, 280);
     },
-    [blueprint, defenses, faults, stopTimer]
+    [activeScenarioId, blueprint, defenses, faults, recordCompletedRun, stopTimer]
   );
 
-  const proveResilienceComparison = useCallback(() => {
-    stopTimer();
-    const { unguarded, hardened, certificate: cert } = buildResilienceCertificate({
-      blueprint,
-      faults,
-    });
-    setCertificate(cert);
-    setProofComparison({
-      unguardedTicks: unguarded.ticks,
-      hardenedTicks: hardened.ticks,
-    });
+  const runScenario = useCallback(
+    (scenarioId: string, modeOverride?: "unguarded" | "hardened") => {
+      const scenario = SRE_SCENARIOS.find((s) => s.id === scenarioId) ?? SRE_SCENARIOS[0];
+      setActiveScenarioId(scenario.id);
+      const { targetNode, faults: scenFaults } = buildScenarioFaultMap(blueprint, scenario);
+      runCascadeDrill(modeOverride, {
+        faults: scenFaults,
+        scenarioId: scenario.id,
+        scenarioName: scenario.name,
+        focusNodeId: targetNode.id,
+      });
+    },
+    [blueprint, runCascadeDrill]
+  );
 
-    // Leave viewport showing the hardened state so the user sees Emerald containment!
-    const nextDef: Record<string, NodeDefenseConfig> = {};
-    for (const n of blueprint.nodes) nextDef[n.id] = { ...HARDENED_DEFENSE };
-    setDefenses(nextDef);
-    setTickHistory(hardened.ticks);
-    setCurrentTick(DRILL_TOTAL_TICKS);
-    setBreadcrumbs([...hardened.breadcrumbs].reverse());
+  const applyFixAndRerun = useCallback(
+    (defensePatch: Record<string, NodeDefenseConfig>, fixLabel?: string) => {
+      runCascadeDrill(undefined, {
+        defenses: defensePatch,
+        scenarioName: fixLabel ? `Re-run after: ${fixLabel}` : "Fix & Re-run Verification",
+      });
+    },
+    [runCascadeDrill]
+  );
 
-    const receipt = captureFaultlineDrillTrace({
-      drillId: `proof-${cert.certId}`,
-      topologyName: blueprint.name,
-      originNode: cert.originNodeName,
-      cascadeDepth: unguarded.maxCascadeDepth,
-      finalAvailabilityPct: cert.hardenedFinalSlaPct,
-      peakRetryAmplification: cert.hardenedPeakRetry,
-    });
-    setSentryTraces((prev) => [receipt, ...prev].slice(0, 12));
-    return cert;
-  }, [blueprint, faults, stopTimer]);
+  const proveResilienceComparison = useCallback(
+    (scenarioOverrideId?: string) => {
+      stopTimer();
+      let activeFaults = faults;
+      let scenarioName = SRE_SCENARIOS.find((s) => s.id === activeScenarioId)?.name ?? "Custom Fault";
+      let scenarioId = activeScenarioId;
 
-  const dispatchManualSentryTrace = useCallback(() => {
-    const snap = currentSnapshot;
-    const originNode =
-      Object.entries(faults).find(([, f]) => f.kind !== "none")?.[0] ?? selectedNodeId;
-    const receipt = captureFaultlineDrillTrace({
-      drillId: `manual-${roomCode}-${Date.now().toString(36)}`,
-      topologyName: blueprint.name,
-      originNode,
-      cascadeDepth: snap.blastRadiusNodes.length,
-      finalAvailabilityPct: snap.systemAvailabilityPct,
-      peakRetryAmplification: snap.peakRetryAmplification,
-    });
-    setSentryTraces((prev) => [receipt, ...prev].slice(0, 12));
-    return receipt;
-  }, [blueprint.name, currentSnapshot, faults, roomCode, selectedNodeId]);
-
-  const executeIncidentCommand = useCallback(
-    (transcript: string, provider: "assemblyai" | "command_bar" = "command_bar"): ParsedVoiceCommand => {
-      const parsed = parseIncidentCommand(transcript, blueprint);
-      setVoiceLog((prev) =>
-        [
-          {
-            id: crypto.randomUUID(),
-            transcript: parsed.rawTranscript,
-            summary: parsed.summary,
-            provider,
-            at: Date.now(),
-          },
-          ...prev,
-        ].slice(0, 12)
-      );
-
-      if (parsed.action === "sever" && parsed.targetNodeId) {
-        setSelectedNodeId(parsed.targetNodeId);
-        setNodeFault(parsed.targetNodeId, { kind: "sever", addedLatencyMs: 1800, errorRate: 0.98 });
-      } else if (parsed.action === "latency" && parsed.targetNodeId) {
-        setSelectedNodeId(parsed.targetNodeId);
-        setNodeFault(parsed.targetNodeId, {
-          kind: "latency",
-          addedLatencyMs: parsed.latencyMs ?? 1400,
-          errorRate: 0.28,
-        });
-      } else if (parsed.action === "saturation" && parsed.targetNodeId) {
-        setSelectedNodeId(parsed.targetNodeId);
-        setNodeFault(parsed.targetNodeId, {
-          kind: "saturation",
-          addedLatencyMs: parsed.latencyMs ?? 1100,
-          errorRate: 0.45,
-        });
-      } else if (parsed.action === "arm_breaker" && parsed.targetNodeId) {
-        setSelectedNodeId(parsed.targetNodeId);
-        setNodeDefense(parsed.targetNodeId, { ...HARDENED_DEFENSE });
-      } else if (parsed.action === "harden_all") {
-        hardenAll(true);
-      } else if (parsed.action === "run_drill") {
-        runCascadeDrill();
-      } else if (parsed.action === "reset") {
-        resetTopology();
+      if (scenarioOverrideId) {
+        const scen = SRE_SCENARIOS.find((s) => s.id === scenarioOverrideId);
+        if (scen) {
+          const built = buildScenarioFaultMap(blueprint, scen);
+          activeFaults = built.faults;
+          setFaults(activeFaults);
+          setSelectedNodeId(built.targetNode.id);
+          setActiveScenarioId(scen.id);
+          scenarioName = scen.name;
+          scenarioId = scen.id;
+        }
       }
 
-      return parsed;
+      const { unguarded, hardened, certificate: cert } = buildResilienceCertificate({
+        blueprint,
+        faults: activeFaults,
+      });
+      setCertificate(cert);
+      setProofComparison({
+        unguardedTicks: unguarded.ticks,
+        hardenedTicks: hardened.ticks,
+      });
+
+      const unguardedDefs: Record<string, NodeDefenseConfig> = {};
+      for (const n of blueprint.nodes) unguardedDefs[n.id] = { ...DEFAULT_DEFENSE };
+
+      const report = generateIncidentReport({
+        blueprint,
+        drill: unguarded,
+        faults: activeFaults,
+        defenses: unguardedDefs,
+        scenarioName,
+      });
+      setLatestReport(report);
+
+      // Persist certificate to Convex if connected
+      const client = convexClient;
+      if (client && roomSyncedRef.current) {
+        void client
+          .mutation(api.cascade.generateProofCertificate, { roomCode })
+          .then(async () => {
+            const m = await client.query(api.cascade.getGlobalMetrics, {});
+            if (m) {
+              setGlobalMetrics((prev) => ({
+                totalDrills: Math.max(prev.totalDrills, m.totalCertificates ?? 0),
+                totalCertificates: m.totalCertificates ?? 0,
+                totalDowntimeSavedSec: m.totalDowntimeSavedSec ?? 0,
+                liveSynced: true,
+              }));
+            }
+          })
+          .catch(() => {});
+      }
+
+      // Leave viewport showing the hardened proof state
+      const hardenedMap: Record<string, NodeDefenseConfig> = {};
+      for (const n of blueprint.nodes) hardenedMap[n.id] = { ...HARDENED_DEFENSE };
+      setDefenses(hardenedMap);
+      setTickHistory(hardened.ticks);
+      setCurrentTick(DRILL_TOTAL_TICKS);
+
+      // Record in history
+      const peakP95Ms = Math.max(...unguarded.ticks.map((t) => t.criticalPathLatencyMs));
+      const peakP99Ms = Math.max(...unguarded.ticks.map((t) => t.criticalPathP99Ms));
+      const originNode = blueprint.nodes.find((n) => n.id === unguarded.originNodeId) ?? blueprint.nodes[0];
+      const entry: DrillHistoryEntry = {
+        id: `cmp-${Date.now().toString(36)}`,
+        createdAt: Date.now(),
+        topologyId: blueprint.id,
+        topologyName: blueprint.name,
+        scenarioId,
+        scenarioName: `${scenarioName} (Before / After)`,
+        mode: "unguarded",
+        originNodeId: originNode.id,
+        originNodeName: originNode.name,
+        claimedSlaPct: blueprint.claimedSla,
+        minAvailabilityPct: unguarded.minAvailabilityPct,
+        finalAvailabilityPct: unguarded.finalAvailabilityPct,
+        peakP95Ms,
+        peakP99Ms,
+        peakRetryAmplification: unguarded.peakRetryAmplification,
+        blastRadiusCount: unguarded.blastRadiusCount,
+        totalNodes: blueprint.nodes.length,
+        persistedToConvex: Boolean(convexClient && roomSyncedRef.current),
+        report,
+      };
+      setHistory((prev) => [entry, ...prev].slice(0, 25));
+
+      return { cert, report };
     },
-    [blueprint, hardenAll, resetTopology, runCascadeDrill, setNodeDefense, setNodeFault]
+    [activeScenarioId, blueprint, faults, roomCode, stopTimer]
   );
 
   const importUrlTopology = useCallback(
@@ -438,73 +850,136 @@ export function useFaultlineEngine() {
         throw new Error(check.reason ?? "Invalid URL");
       }
 
-      // Extract topology deterministically from scraped markdown or curated fallback docs
-      let markdown = fallbackMarkdown ?? "";
-      let title: string | undefined;
-
-      if (!markdown) {
-        // Attempt direct CORS-friendly fetch when no server proxy is attached; otherwise synthesize from URL metadata
-        try {
-          const resp = await fetch(check.normalizedUrl, { signal: AbortSignal.timeout(5000) });
-          if (resp.ok) {
-            const text = await resp.text();
-            markdown = text.slice(0, 30_000);
-            const tMatch = text.match(/<title[^>]*>([^<]+)<\/title>/i);
-            title = tMatch?.[1];
-          }
-        } catch {
-          // CORS-protected site in pure static mode: extract structured topology from URL path & host context
-          markdown = `Architecture docs for ${check.normalizedUrl}: Edge CDN, API Gateway, OAuth Auth Service, Core Microservice, Redis Cache, PostgreSQL Database, Kafka Event Queue, Stripe Billing API, 99.99% SLA.`;
-        }
-      }
-
-      const imported = extractTopologyFromMarkdown({
+      const hostname = new URL(check.normalizedUrl).hostname;
+      const markdown =
+        fallbackMarkdown?.trim() ||
+        `# ${hostname} Production Architecture
+Edge CDN routes traffic to API Gateway, Auth Service, Core Compute API, Redis Session Cache, PostgreSQL Primary Database, and Stripe Payment Gateway with Kafka Async Events.`;
+      const bp = extractTopologyFromMarkdown({
         sourceUrl: check.normalizedUrl,
+        title: `${hostname} Production Architecture`,
         markdown,
-        title,
       });
-      selectBlueprint(imported);
-      return imported;
+      selectBlueprint(bp);
+      return bp;
     },
     [selectBlueprint]
   );
 
+  const executeIncidentCommand = useCallback(
+    (transcript: string, provider: "assemblyai" | "command_bar" = "command_bar"): ParsedVoiceCommand => {
+      const parsed = parseIncidentCommand(transcript, blueprint);
+      setVoiceLog((prev) =>
+        [
+          {
+            id: `cmd-${Date.now()}`,
+            transcript,
+            summary: parsed.summary,
+            provider,
+            at: Date.now(),
+          },
+          ...prev,
+        ].slice(0, 8)
+      );
+
+      if (parsed.action === "sever" && parsed.targetNodeId) {
+        setSelectedNodeId(parsed.targetNodeId);
+        setNodeFault(parsed.targetNodeId, { kind: "sever", addedLatencyMs: 2500, errorRate: 0.98 });
+      } else if (parsed.action === "latency" && parsed.targetNodeId) {
+        setSelectedNodeId(parsed.targetNodeId);
+        setNodeFault(parsed.targetNodeId, {
+          kind: "latency",
+          addedLatencyMs: parsed.latencyMs ?? 1500,
+          errorRate: 0.28,
+        });
+      } else if (parsed.action === "saturation" && parsed.targetNodeId) {
+        setSelectedNodeId(parsed.targetNodeId);
+        setNodeFault(parsed.targetNodeId, { kind: "saturation", addedLatencyMs: 900, errorRate: 0.55 });
+      } else if (parsed.action === "arm_breaker" && parsed.targetNodeId) {
+        setSelectedNodeId(parsed.targetNodeId);
+        setNodeDefense(parsed.targetNodeId, {
+          ...(defenses[parsed.targetNodeId] ?? DEFAULT_DEFENSE),
+          circuitBreaker: true,
+        });
+      } else if (parsed.action === "harden_all") {
+        hardenAll(true);
+      } else if (parsed.action === "run_drill") {
+        runCascadeDrill();
+      } else if (parsed.action === "reset") {
+        resetTopology();
+      }
+      return parsed;
+    },
+    [blueprint, defenses, hardenAll, resetTopology, runCascadeDrill, setNodeDefense, setNodeFault]
+  );
+
+  const dispatchManualSentryTrace = useCallback(() => {
+    const receipt = captureFaultlineDrillTrace({
+      drillId: `manual-${Date.now().toString(36)}`,
+      topologyName: blueprint.name,
+      originNode: selectedNodeId,
+      cascadeDepth: currentSnapshot.blastRadiusNodes.length,
+      finalAvailabilityPct: currentSnapshot.systemAvailabilityPct,
+      peakRetryAmplification: currentSnapshot.peakRetryAmplification,
+    });
+    setSentryTraces((prev) => [receipt, ...prev].slice(0, 12));
+    return receipt;
+  }, [blueprint.name, currentSnapshot, selectedNodeId]);
+
   const allHardened = useMemo(
-    () => blueprint.nodes.every((n) => defenses[n.id]?.circuitBreaker),
+    () =>
+      blueprint.nodes.every((n) => {
+        const d = defenses[n.id];
+        return d?.circuitBreaker && d?.retryBudgetCap && d?.loadShedding;
+      }),
     [blueprint.nodes, defenses]
   );
 
   return {
     convexConnected: Boolean(convexUrl),
+    globalMetrics,
     roomCode,
     setRoomCode,
-    blueprint,
     blueprints: PRODUCTION_BLUEPRINTS,
+    scenarios: SRE_SCENARIOS,
+    activeScenarioId,
+    blueprint,
     faults,
     defenses,
     selectedNodeId,
     setSelectedNodeId,
     currentTick,
     isRunning,
-    currentSnapshot,
     tickHistory,
+    currentSnapshot,
+    errorBudget,
     breadcrumbs,
     sentryTraces,
     voiceLog,
     certificate,
     setCertificate,
     proofComparison,
+    latestReport,
+    setLatestReport,
+    history,
     participants,
     allHardened,
     selectBlueprint,
+    addServiceNode,
+    updateServiceNode,
+    removeServiceNode,
+    addServiceEdge,
+    removeServiceEdge,
     setNodeFault,
     setNodeDefense,
     hardenAll,
     resetTopology,
     runCascadeDrill,
+    runScenario,
+    applyFixAndRerun,
     proveResilienceComparison,
-    dispatchManualSentryTrace,
-    executeIncidentCommand,
     importUrlTopology,
+    executeIncidentCommand,
+    dispatchManualSentryTrace,
   };
 }

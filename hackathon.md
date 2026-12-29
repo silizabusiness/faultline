@@ -12,7 +12,7 @@
 - **Auth:** WorkOS
 - **AI models:** AssemblyAI speech-to-text (default transcription model)
 - **Started:** 2026-12-28T21:58:20Z
-- **Last updated:** 2026-12-29T09:28:00Z
+- **Last updated:** 2026-12-29T12:35:00Z
 
 ## Log
 
@@ -60,3 +60,10 @@
 - Replaced the WebGL hexagon 3D view with a crisp, zero-overlap Grafana-style 2D SVG service dependency graph on desktop (`>= 768px`) and a full-width vertical dependency list on mobile (`< 768px`) with green/amber/red status dots, latency, uptime, and downstream calls (`src/components/TopologyCanvas3D.tsx`).
 - Added a live plain-English outage caption banner above the map (e.g. *Redis Session Cache slow → Global Edge CDN failing → API Gateway failing → 99.5% of traffic lost*) and converted the 4-step guide into a clean numbered `<ol>` list (`src/App.tsx`).
 - Regenerated `public/og-image.png` and `youtube-thumbnail.png` using the new 2D node graph, redeployed Convex production + static hosting, and verified live at `1440×900`, `390×844` (idle + mid-outage), and `360×800` with 0 console errors and 13/13 tests passing.
+
+### 2026-12-29T12:35:00Z — Full SRE product upgrade, live Convex persistence, 5 views, 18/18 tests & 20-screenshot QA
+
+- Upgraded FAULTLINE from a single-screen demo into a complete 5-view SRE product: **Live Simulation**, **Service Map & Topology Editor** (add/remove services & sync/async edges, tune timeouts/retries/capacity), **SRE Scenario Library** (5 classic failure modes), **Auto-Generated Incident Report** (SLO Error Budget burn, p95/p99 latency, Before/After chart, counterfactual Recommended Fixes with 1-click Apply & Re-run, Honest Model Limits), and **Run History & Partner Telemetry**.
+- Wired frontend `src/lib/engineAdapter.ts` directly to live Convex prod mutations (`api.rooms.createOrJoinRoom`, `api.rooms.setRoomBlueprint`, `api.cascade.startDrill`, `api.cascade.generateProofCertificate`) and `api.cascade.getGlobalMetrics`.
+- Expanded Vitest suite to **18/18 passing** (`tests/sre-product.test.ts`).
+- Deployed backend & static hosting to live Convex prod (`https://curious-ptarmigan-278.convex.site`) and verified 20 headless Chrome screenshots across `1440x900`, `390x844`, `360x800`, and `844x390` with 0 console errors and 0 horizontal overflow.

@@ -1,113 +1,128 @@
 import React, { useState } from "react";
-import { BarChart3, Play } from "lucide-react";
-import { TopologyCanvas3D } from "./components/TopologyCanvas3D";
-import { HeaderBar } from "./components/HeaderBar";
-import { NodeInspector } from "./components/NodeInspector";
-import { ControlDock } from "./components/ControlDock";
+import { AppShell } from "./components/AppShell";
+import { LiveSimView } from "./components/LiveSimView";
+import { ServiceMapView } from "./components/ServiceMapView";
+import { ScenariosView } from "./components/ScenariosView";
+import { IncidentReportView } from "./components/IncidentReportView";
+import { HistoryView } from "./components/HistoryView";
 import { FirecrawlImportModal } from "./components/FirecrawlImportModal";
 import { ResilienceCertificateModal } from "./components/ResilienceCertificateModal";
 import { useFaultlineEngine } from "./lib/engineAdapter";
-import { DEFAULT_DEFENSE, DEFAULT_FAULT } from "./shared/physics";
+import type { AppView } from "./shared/types";
 
 export function App() {
   const engine = useFaultlineEngine();
+  const [activeView, setActiveView] = useState<AppView>("sim");
   const [importOpen, setImportOpen] = useState(false);
 
-  const selectedNode =
-    engine.blueprint.nodes.find((n) => n.id === engine.selectedNodeId) ??
-    engine.blueprint.nodes[0];
-
   return (
-    <div className="min-h-screen lg:h-screen w-screen flex flex-col bg-[#090B0E] text-[#E6E8EC] overflow-x-hidden lg:overflow-hidden">
-      <HeaderBar
-        blueprints={engine.blueprints}
-        activeBlueprint={engine.blueprint}
-        roomCode={engine.roomCode}
-        participants={engine.participants}
-        convexConnected={engine.convexConnected}
-        onSelectBlueprint={engine.selectBlueprint}
-        onOpenImportModal={() => setImportOpen(true)}
-      />
-
-      {/* Clean Numbered 4-Step Guide */}
-      <div className="border-b border-[#232833] bg-[#0E1117] px-4 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 text-xs fl-enter">
-        <ol className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-x-4 gap-y-1 text-[#9CA3AF]">
-          <li className="flex items-center gap-1.5">
-            <span className="w-4 h-4 rounded bg-[#171B23] border border-[#2B3140] text-[10px] font-mono-tech text-white inline-flex items-center justify-center shrink-0">1</span>
-            <span className="text-white font-medium">Docs claim {engine.blueprint.claimedSla}% uptime</span>
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span className="w-4 h-4 rounded bg-[#171B23] border border-[#2B3140] text-[10px] font-mono-tech text-white inline-flex items-center justify-center shrink-0">2</span>
-            <span>Break one dependency</span>
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span className="w-4 h-4 rounded bg-red-500/15 border border-red-500/35 text-[10px] font-mono-tech text-red-300 inline-flex items-center justify-center shrink-0">3</span>
-            <span className="text-red-300">Outage spreads in 14s</span>
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span className="w-4 h-4 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-mono-tech text-emerald-300 inline-flex items-center justify-center shrink-0">4</span>
-            <span className="text-emerald-300">Turn on protections to hold uptime</span>
-          </li>
-        </ol>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => engine.runCascadeDrill()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#1B55F5] hover:bg-blue-500 text-white transition-colors cursor-pointer"
-          >
-            <Play className="w-3 h-3" />
-            Simulate 14s Outage
-          </button>
-          <button
-            type="button"
-            onClick={() => engine.proveResilienceComparison()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#171B23] hover:bg-[#1F2530] text-[#E6E8EC] border border-[#2B3140] transition-colors cursor-pointer"
-          >
-            <BarChart3 className="w-3 h-3 text-[#9CA3AF]" />
-            Compare Before / After
-          </button>
-        </div>
-      </div>
-
-      <main className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden relative">
-        <div className="lg:flex-1 relative shrink-0 lg:shrink bg-[#090B0E] lg:min-h-0">
-          <TopologyCanvas3D
-            blueprint={engine.blueprint}
-            snapshot={engine.currentSnapshot}
-            faults={engine.faults}
-            defenses={engine.defenses}
-            selectedNodeId={selectedNode.id}
-            onSelectNode={engine.setSelectedNodeId}
-          />
-        </div>
-
-        <NodeInspector
-          node={selectedNode}
+    <AppShell
+      activeView={activeView}
+      onChangeView={setActiveView}
+      blueprints={engine.blueprints}
+      activeBlueprint={engine.blueprint}
+      roomCode={engine.roomCode}
+      participants={engine.participants}
+      convexConnected={engine.convexConnected}
+      globalMetrics={engine.globalMetrics}
+      latestReport={engine.latestReport}
+      historyCount={engine.history.length}
+      onSelectBlueprint={engine.selectBlueprint}
+      onOpenImportModal={() => setImportOpen(true)}
+    >
+      {activeView === "sim" && (
+        <LiveSimView
+          blueprint={engine.blueprint}
           snapshot={engine.currentSnapshot}
-          fault={engine.faults[selectedNode.id] ?? DEFAULT_FAULT}
-          defense={engine.defenses[selectedNode.id] ?? DEFAULT_DEFENSE}
+          errorBudget={engine.errorBudget}
+          tickHistory={engine.tickHistory}
+          currentTick={engine.currentTick}
+          isRunning={engine.isRunning}
+          allHardened={engine.allHardened}
+          faults={engine.faults}
+          defenses={engine.defenses}
+          selectedNodeId={engine.selectedNodeId}
           breadcrumbs={engine.breadcrumbs}
           sentryTraces={engine.sentryTraces}
+          voiceLog={engine.voiceLog}
+          onSelectNode={engine.setSelectedNodeId}
           onSetFault={engine.setNodeFault}
           onSetDefense={engine.setNodeDefense}
           onDispatchSentry={engine.dispatchManualSentryTrace}
+          onRunDrill={(mode) => engine.runCascadeDrill(mode)}
+          onHardenAll={engine.hardenAll}
+          onProveResilience={() => engine.proveResilienceComparison()}
+          onReset={engine.resetTopology}
+          onExecuteCommand={engine.executeIncidentCommand}
+          onOpenReport={() => setActiveView("report")}
         />
-      </main>
+      )}
 
-      <ControlDock
-        blueprint={engine.blueprint}
-        snapshot={engine.currentSnapshot}
-        tickHistory={engine.tickHistory}
-        currentTick={engine.currentTick}
-        isRunning={engine.isRunning}
-        allHardened={engine.allHardened}
-        voiceLog={engine.voiceLog}
-        onRunDrill={engine.runCascadeDrill}
-        onHardenAll={engine.hardenAll}
-        onProveResilience={engine.proveResilienceComparison}
-        onReset={engine.resetTopology}
-        onExecuteCommand={engine.executeIncidentCommand}
-      />
+      {activeView === "map" && (
+        <ServiceMapView
+          blueprint={engine.blueprint}
+          defenses={engine.defenses}
+          selectedNodeId={engine.selectedNodeId}
+          onSelectNode={engine.setSelectedNodeId}
+          onAddService={engine.addServiceNode}
+          onUpdateService={engine.updateServiceNode}
+          onRemoveService={engine.removeServiceNode}
+          onAddEdge={engine.addServiceEdge}
+          onRemoveEdge={engine.removeServiceEdge}
+          onSetDefense={engine.setNodeDefense}
+          onOpenImportModal={() => setImportOpen(true)}
+        />
+      )}
+
+      {activeView === "scenarios" && (
+        <ScenariosView
+          blueprint={engine.blueprint}
+          scenarios={engine.scenarios}
+          activeScenarioId={engine.activeScenarioId}
+          onRunScenario={(id, mode) => {
+            setActiveView("sim");
+            engine.runScenario(id, mode);
+          }}
+          onCompareScenario={(id) => {
+            engine.proveResilienceComparison(id);
+            setActiveView("report");
+          }}
+        />
+      )}
+
+      {activeView === "report" && (
+        <IncidentReportView
+          report={engine.latestReport}
+          onApplyFixAndRerun={(patch, label) => {
+            setActiveView("sim");
+            engine.applyFixAndRerun(patch, label);
+          }}
+          onRunNewDrill={() => {
+            setActiveView("sim");
+            engine.runCascadeDrill("unguarded");
+          }}
+        />
+      )}
+
+      {activeView === "history" && (
+        <HistoryView
+          history={engine.history}
+          convexConnected={engine.convexConnected}
+          roomCode={engine.roomCode}
+          globalMetrics={engine.globalMetrics}
+          sentryTraces={engine.sentryTraces}
+          voiceLog={engine.voiceLog}
+          onViewReport={(entry) => {
+            engine.setLatestReport(entry.report);
+            setActiveView("report");
+          }}
+          onRerunScenario={(id, mode) => {
+            setActiveView("sim");
+            engine.runScenario(id, mode);
+          }}
+          onOpenImportModal={() => setImportOpen(true)}
+        />
+      )}
 
       <FirecrawlImportModal
         open={importOpen}
@@ -120,7 +135,7 @@ export function App() {
         comparison={engine.proofComparison}
         onClose={() => engine.setCertificate(null)}
       />
-    </div>
+    </AppShell>
   );
 }
 
