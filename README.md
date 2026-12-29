@@ -3,7 +3,7 @@
 > **Docs claim 99.99% uptime. Break one dependency to watch an outage spread in 14 seconds — then apply protections and re-run to hold uptime.**
 
 [![Live App](https://img.shields.io/badge/Live_App-curious--ptarmigan--278.convex.site-2563EB?style=flat-square)](https://curious-ptarmigan-278.convex.site)
-[![Demo Video](https://img.shields.io/badge/Demo_Video-YouTube-EF4444?style=flat-square)](https://github.com/silizabusiness/faultline/releases/download/v0.2.0-demo/faultline-demo.mp4 · YouTube: https://youtu.be/7ZhF3mh1S9c)
+[![Product Launch Video (1080p MP4)](https://img.shields.io/badge/Launch_Video-1080p_MP4-10B981?style=flat-square)](https://github.com/silizabusiness/faultline/releases/download/v0.3.0-demo/faultline-demo.mp4) [![Demo Video](https://img.shields.io/badge/Demo_Video-YouTube-EF4444?style=flat-square)](https://youtu.be/7ZhF3mh1S9c)
 [![Tests](https://img.shields.io/badge/Tests-18%2F18_passing-10B981?style=flat-square)](#run-locally)
 [![License](https://img.shields.io/badge/License-Apache--2.0-64748B?style=flat-square)](./LICENSE)
 
