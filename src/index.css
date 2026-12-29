@@ -11,7 +11,6 @@
     color: #F1F5F9;
     margin: 0;
     padding: 0;
-    overflow: hidden;
   }
 
   .font-display {
@@ -57,4 +56,31 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(34, 211, 238, 0.45);
+}
+
+@keyframes fl-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fl-enter {
+  animation: fl-fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fl-enter-1 { animation-delay: 60ms; }
+.fl-enter-2 { animation-delay: 130ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-enter,
+  .fl-enter-1,
+  .fl-enter-2 {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

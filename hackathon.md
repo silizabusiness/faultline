@@ -12,7 +12,7 @@
 - **Auth:** WorkOS
 - **AI models:** AssemblyAI speech-to-text (default transcription model)
 - **Started:** 2026-12-28T21:58:20Z
-- **Last updated:** 2026-12-28T21:58:20Z
+- **Last updated:** 2026-12-29T08:40:00Z
 
 ## Log
 
@@ -40,3 +40,11 @@
 - Verified live: `https://curious-ptarmigan-278.convex.site/` HTTP 200, `/api/health` JSON `status: ok`, headless Chrome render with 0 console errors and the GameDay room indicator connected (emerald).
 - Public repository: https://github.com/silizabusiness/faultline
 - Demo video recorded against the live site https://curious-ptarmigan-278.convex.site: `demo/faultline-demo.mp4` (1920x1080, 30 fps, 2:33.6, English voiceover at about -14 LUFS, ambient bed at about -28 LUFS). Closing card shows the live URL and https://github.com/silizabusiness/faultline.
+
+### 2026-12-29T08:40:00Z — 3-second judge hook, mobile UX fixes, modal accessibility, social card & redeploy
+
+- Added a dismissible 3-second quick-start HUD overlay on the live 3D studio (`src/App.tsx`) with 1-click **Run 14s Cascade Drill** and **Prove Before / After** actions plus crisp `prefers-reduced-motion`-safe entrance animations (`src/index.css`).
+- Fixed mobile viewport layout (`390×844`): enabled vertical scrolling below `lg` so `NodeInspector` and `ControlDock` never overlap, prevented `Import Live URL` wrapping/clipping in `HeaderBar.tsx`, and adjusted mobile 3D camera distance in `TopologyCanvas3D.tsx`.
+- Added `Escape` key and backdrop click dismissal to both `FirecrawlImportModal.tsx` and `ResilienceCertificateModal.tsx`.
+- Generated 1280×720 social card (`public/og-image.png`) wired as `og:image` / `twitter:image` in `index.html` and featured at the top of `README.md`, plus a dedicated YouTube thumbnail (`youtube-thumbnail.png`).
+- Re-verified `npm test` (4/4 files, 13/13 tests passing), `npm run build`, Convex static hosting redeploy, and live headless Chrome verification (HTTP 200, 0 console errors on desktop and mobile).

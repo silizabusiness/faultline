@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Globe, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
 import type { TopologyBlueprint } from "../shared/types";
 
@@ -37,6 +37,13 @@ export const FirecrawlImportModal: React.FC<FirecrawlImportModalProps> = ({
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 

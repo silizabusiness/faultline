@@ -66,14 +66,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       </div>
 
       {/* Blueprint Switcher + Firecrawl URL Import */}
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10">
+      <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 min-w-0 flex-1 sm:flex-initial">
           <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <select
             aria-label="Select production topology blueprint"
             value={activeBlueprint.id}
             onChange={(e) => onSelectBlueprint(e.target.value)}
-            className="bg-transparent text-xs font-medium text-slate-100 focus:outline-none cursor-pointer pr-1"
+            className="bg-transparent text-xs font-medium text-slate-100 focus:outline-none cursor-pointer pr-1 min-w-0 w-full sm:w-auto truncate"
           >
             {blueprints.map((bp) => (
               <option key={bp.id} value={bp.id} className="bg-[#0B0F19] text-slate-100">
@@ -91,10 +91,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <button
           type="button"
           onClick={onOpenImportModal}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/30 transition cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/30 transition cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Globe className="w-3.5 h-3.5" />
-          <span>Import Live URL</span>
+          <Globe className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden xs:inline sm:inline">Import Live URL</span>
+          <span className="sm:hidden">Import URL</span>
         </button>
       </div>
 
